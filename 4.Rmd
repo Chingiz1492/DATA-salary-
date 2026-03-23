@@ -1,0 +1,71 @@
+---
+title: "week7"
+author: "chingiz rabdanov"
+date: "2026-03-15"
+output: html_document
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+```{r setup, include=TRUE}
+knitr::opts_chunk$set(echo = TRUE)
+
+
+library(tidyverse)
+library(usmap)
+library(scales)
+
+# Loading and cleaning
+df <- read.csv("data_practitioner_raw.csv") %>%
+  filter(!is.na(min_amount), !is.na(location)) %>%
+  mutate(
+    avg_salary = (min_amount + max_amount) / 2,
+    avg_salary = ifelse(interval == "hourly", avg_salary * 2080, avg_salary),
+    state = str_extract(location, "[A-Z]{2}(?=, US|$)")
+  ) %>%
+  filter(!is.na(state))
+
+# Agregation by states
+state_map_df <- df %>%
+  group_by(state) %>%
+  summarise(salary = mean(avg_salary))
+
+# visualization map
+plot_usmap(data = state_map_df, values = "salary", color = "white") +
+  scale_fill_continuous(low = "#eff3ff", high = "#084594", 
+                        name = "Avg Salary", label = dollar_format()) +
+  labs(title = "Average Salary by US State",
+       subtitle = "Based on available practitioner job data") +
+  theme(legend.position = "right")
+  
+#Preparing data for the matrix
+matrix_df <- df %>%
+  mutate(
+    role = case_when(
+      str_detect(tolower(title), "scientist") ~ "Data Scientist",
+      str_detect(tolower(title), "analyst") ~ "Data Analyst",
+      str_detect(tolower(title), "engineer|developer") ~ "Data Engineer",
+      str_detect(tolower(title), "architect") ~ "Data Architect",
+      str_detect(tolower(title), "manager") ~ "Management",
+      TRUE ~ "Other Specialist"
+    )
+  ) %>%
+  group_by(state, role) %>%
+  summarise(mean_sal = mean(avg_salary), .groups = 'drop')
+
+# matrix visualization
+
+ggplot(matrix_df, aes(x = role, y = state, fill = mean_sal)) +
+  geom_tile(color = "white", size = 1) +
+  scale_fill_viridis_c(option = "magma", labels = dollar_format()) +
+  
+# Adding text
+  geom_text(aes(label = paste0("$", round(mean_sal/1000, 0), "k")), 
+            color = "white", fontface = "bold", size = 4) +
+  theme_minimal() +
+  labs(title = "Salary Matrix by Role and Location",
+       x = "Job Role", y = "State", fill = "Annual Salary") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 10),
+        axis.text.y = element_text(size = 10))
+```
